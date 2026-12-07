@@ -1105,6 +1105,20 @@ int main(int argc, char **argv) {
     if (base) { snprintf(dirBuf, sizeof dirBuf, "%sart", base); SDL_free(base); dirArte = dirBuf; }
     else dirArte = "/tmp/art";
   }
+#ifdef NV_IOS
+  {
+    // Sandbox do iOS: sessao, ajustes e cache em Library/Application Support.
+    // dados_iniciar le NUVIO_DADOS primeiro, entao basta exporta-la aqui.
+    char *pref = SDL_GetPrefPath("nuvio", "native-legacy");
+    if (pref) {
+      size_t pn = strlen(pref);
+      if (pn > 1 && pref[pn - 1] == '/') pref[pn - 1] = 0;
+      setenv("NUVIO_DADOS", pref, 1);
+      SDL_free(pref);
+    }
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
+  }
+#endif
 
   // O compositor do webOS engole o BACK e abre a barra de apps — a menos que a
   // surface declare que o app quer a tecla. Quem faz essa declaracao e o
@@ -1144,7 +1158,7 @@ int main(int argc, char **argv) {
   // Antes de qualquer fio: ver nv_blindar_formatos em sdlcompat.h (issue #65).
   nv_blindar_formatos();
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(NV_IOS)
   // Perfil de compatibilidade: e o unico do macOS que ainda aceita GLSL 1.20 e
   // as funcoes fixas que o GLES2 tem como core.
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
@@ -1173,6 +1187,10 @@ int main(int argc, char **argv) {
   SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
 #if defined(_WIN32)
   Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS;
+#elif defined(NV_IOS)
+  // iOS: o SDL ignora o tamanho pedido e usa a tela. ALLOW_HIGHDPI e o que
+  // entrega o drawable em pixels (sem ele a UI sai em pontos, borrada).
+  Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE;
 #elif defined(__EMSCRIPTEN__) || defined(NV_LINUX_DESKTOP)
   // Desktop preview is windowed; browser fullscreen requires a user gesture.
   // O navegador da TV ja entrega a pagina em tela cheia; pedir FULLSCREEN
@@ -1506,6 +1524,14 @@ int main(int argc, char **argv) {
   NV_ETAPA("SDL_GL_CreateContext");
   arranque_etapa("SDL_GL_CreateContext");
   SDL_GLContext ctx = SDL_GL_CreateContext(win);
+#ifdef NV_IOS
+  if (ctx) {
+    // O SDL desenha num FBO proprio da UIKit; guardar qual, para gfx_restaurar_gl.
+    GLint fbj = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbj);
+    gfx_fb_janela_definir((unsigned)fbj);
+  }
+#endif
 #if NV_ARRANQUE_REDE
   if (!ctx) {
     printf("[arranque] SDL_GL_CreateContext falhou: %s\n", SDL_GetError()); fflush(stdout);
@@ -1601,7 +1627,7 @@ int main(int argc, char **argv) {
   // O cursor do Magic Remote e desenhado pelo app (ponteiro.c). Depois do
   // contexto: o log de arranque dele le a janela corrente.
   ponteiro_iniciar();
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(NV_IOS)
   // Sem vsync no Mac. O SDL2 do Homebrew virou uma camada sobre o SDL3
   // (sdl2-compat), e nela o SwapWindow fica preso esperando um sinal de vsync
   // que nunca chega quando a janela nao esta em primeiro plano — o app trava no
@@ -2397,7 +2423,7 @@ int main(int argc, char **argv) {
     texto_sistema_mic_modo(ajustes_mic_busca());              // Ajustes > Tela inicial > Barra lateral
     gpun_ampliar_app(resolucaoDaTv() && ajustes_ampliar_app() &&
                      (ajustes_720p() || ajustes_1080p()));
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
     if (video_gl_preparar()) gfx_restaurar_gl();
 #endif
     gpun_quadro_inicio();

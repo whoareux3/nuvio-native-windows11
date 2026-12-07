@@ -10,7 +10,7 @@
 
 // NV_GLES_NO_MAC: o teste tests/fundo_assado.sh compila o nucleo no Mac
 // contra o GLES2 do ANGLE (o dialeto e as regras de FBO da TV), nao o GL 2.1.
-#if defined(__APPLE__) && !defined(NV_GLES_NO_MAC)
+#if defined(__APPLE__) && !defined(NV_GLES_NO_MAC) && !defined(NV_IOS)
   #define GL_SILENCE_DEPRECATION 1
   #include <OpenGL/gl.h>
   #include <OpenGL/glext.h>
@@ -36,7 +36,18 @@
     "#version 120\n" \
     "#define lowp\n#define mediump\n#define highp\n"
 #else
-  #include <GLES2/gl2.h>
+  #ifdef NV_IOS
+    // iOS: o GLES2 da Apple (o SDL2 abre o contexto EAGL). O header da Apple nao
+    // define GL_APIENTRY em todos os SDKs; o app o usa em gfx_restaurar_gl.
+    #define GL_SILENCE_DEPRECATION 1
+    #include <OpenGLES/ES2/gl.h>
+    #include <OpenGLES/ES2/glext.h>
+    #ifndef GL_APIENTRY
+      #define GL_APIENTRY
+    #endif
+  #else
+    #include <GLES2/gl2.h>
+  #endif
   #define NV_GLSL_PREFIXO "precision mediump float;\n"
 #endif
 

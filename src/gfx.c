@@ -1928,7 +1928,14 @@ void gfx_tex_esquecer(GLuint tex) {
   if (tex) vidroEsquecerFonte(tex);
 }
 
-#ifdef _WIN32
+#ifdef NV_IOS
+static GLuint fbJanela;
+void gfx_fb_janela_definir(unsigned fb) { fbJanela = (GLuint)fb; }
+#define NV_FB_JANELA fbJanela
+#else
+#define NV_FB_JANELA 0
+#endif
+#if defined(_WIN32) || defined(NV_IOS)
 void gfx_restaurar_gl(void) {
   typedef void (GL_APIENTRY *PFN_BindVao)(GLuint);
   static PFN_BindVao pBindVao;
@@ -1940,7 +1947,7 @@ void gfx_restaurar_gl(void) {
   if (pBindVao) pBindVao(0);
   progAtual = -1;
   texAtual = 0;
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, NV_FB_JANELA);
   glActiveTexture(GL_TEXTURE0);
   glBindBuffer(GL_ARRAY_BUFFER, vboQuad);
   glEnableVertexAttribArray(0);
@@ -4542,7 +4549,7 @@ void gfx_furo(GfxRect r) {
   if (dinPendente) { if (cheia) dinPendente = 0; else dinDescarregar(); }
   if (ambPendente) { if (cheia) ambPendente = 0; else gfx_ambiente_descarregar(); }
   ambIntacta = 0;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
   {
     GLuint vtex = (GLuint)video_gl_tex();
     if (vtex) {
@@ -4578,7 +4585,7 @@ void gfx_furo_raio(GfxRect r, float raio) {
   // o ONE_MINUS_DST_ALPHA pintaria o degrade dentro do furo e o video sumiria.
   GfxRect t = r;
   dinDescarregar();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
   {
     GLuint vtex = (GLuint)video_gl_tex();
     if (vtex) {
@@ -4604,7 +4611,7 @@ void gfx_furo_raio(GfxRect r, float raio) {
 void gfx_furo_raio_veu(GfxRect r, float raio, float veu, float rolada, float exp, float ca) {
   GfxRect t = r;
   dinDescarregar();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
   {
     GLuint vtex = (GLuint)video_gl_tex();
     if (vtex) {
@@ -4634,7 +4641,7 @@ void gfx_furo_alfa(GfxRect r, float a) {
   if (dinPendente) dinDescarregar();
   if (ambPendente) gfx_ambiente_descarregar();
   ambIntacta = 0;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
   {
     GLuint vtex = (GLuint)video_gl_tex();
     if (vtex) {

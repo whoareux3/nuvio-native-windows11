@@ -103,7 +103,7 @@ void video_recorte_reaplicar(void);
 // layout e 1920x1080 e o retangulo e escalado por isso (issue #176). Chamar uma
 // vez, depois de criar a janela. Ver video_escala.h.
 void video_escala_definir(int sw, int sh);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
 int      video_gl_preparar(void);
 unsigned video_gl_tex(void);
 #endif

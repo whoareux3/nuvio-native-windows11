@@ -1152,6 +1152,9 @@ static _Thread_local char redeErroBuf[256];   // CURLOPT_ERRORBUFFER (>= 256 byt
 // CA bundle (Mozilla, art/discord-ca.pem) configured once at startup. Android's
 // libcurl+mbedTLS is built with no CA path at all.
 static char discordCa[600];
+#ifdef NV_IOS
+const char *nv_ios_cacert(void);   // ios/rede_ios.c
+#endif
 #ifndef NV_TPK40
 // Destino do endereco final do proximo pedido (so rede_baixar_trecho_st liga).
 static _Thread_local char *redeFinalDst;
@@ -1650,8 +1653,18 @@ static void opcoesComuns(void *c, unsigned long prazoMs) {
   // conhece; o pacote de CAs dele e de fabrica e nao se atualiza. Verificar
   // recusaria fontes legitimas do dono. O conteudo e midia publica e a escolha
   // esta escrita aqui de proposito.
+#ifdef NV_IOS
+  {
+    // ios/rede_ios.c: so verifica se o pacote trouxe art/cacert.pem.
+    const char *ca = nv_ios_cacert();
+    curl_setopt(c, OPT_SSL_VERIFYPEER, (long)(ca ? 1 : 0));
+    curl_setopt(c, OPT_SSL_VERIFYHOST, (long)(ca ? 2 : 0));
+    if (ca) curl_setopt(c, OPT_CAINFO, ca);
+  }
+#else
   curl_setopt(c, OPT_SSL_VERIFYPEER, (long)0);
   curl_setopt(c, OPT_SSL_VERIFYHOST, (long)0);
+#endif
   curl_setopt(c, OPT_USERAGENT, "Nuvio/1.0 (webOS)");
   // Bundle embarcado como fallback: a verificacao esta desligada acima, mas se
   // um dia ligar (ou a lib ignorar o VERIFYPEER) nao ha "sem CA" no Android.
@@ -1926,6 +1939,14 @@ static void entropiaLog(void) {
 }
 #endif
 
+#ifdef NV_IOS
+// ios/rede_ios.c: tabela nome -> funcao da libcurl linkada estaticamente.
+void *nv_ios_curl_sym(const char *nome);
+#define NV_CURLSYM(h, n) nv_ios_curl_sym(n)
+#else
+#define NV_CURLSYM(h, n) dlsym(h, n)
+#endif
+
 static int abrirReal(void) {
   void *h;
   int r = __atomic_load_n(&pronto, __ATOMIC_ACQUIRE);
@@ -1942,7 +1963,11 @@ static int abrirReal(void) {
   r = __atomic_load_n(&pronto, __ATOMIC_ACQUIRE);
   if (r == 1 || r == -1) { pthread_mutex_unlock(&abrirTrava); return r > 0; }
   __atomic_store_n(&pronto, -2, __ATOMIC_RELEASE);
-#ifdef NV_TPK40
+#ifdef NV_IOS
+  // iOS nao deixa dlopen de biblioteca solta: a libcurl vai ESTATICA no binario
+  // (ios/rede_ios.c devolve os enderecos). `h` so precisa ser nao nulo.
+  h = (void *)1;
+#elif defined(NV_TPK40)
   // Rastro do Tizen 4/5 (#180): qual soname abriu, ou o erro. Ver tpk.c.
   nv_tpk40_etapa("begin libcurl-dlopen");
   h = dlopen("libcurl.so.5", RTLD_NOW);
@@ -1977,17 +2002,17 @@ static int abrirReal(void) {
 #endif
   if (!h) { printf("[rede] sem libcurl: %s\n", dlerror());
             __atomic_store_n(&pronto, -1, __ATOMIC_RELEASE); pthread_mutex_unlock(&abrirTrava); return 0; }
-  *(void **)(&curl_init)    = dlsym(h, "curl_easy_init");
-  *(void **)(&curl_setopt_f)  = dlsym(h, "curl_easy_setopt");
-  *(void **)(&curl_perform) = dlsym(h, "curl_easy_perform");
-  *(void **)(&curl_cleanup) = dlsym(h, "curl_easy_cleanup");
-  *(void **)(&curl_global)  = dlsym(h, "curl_global_init");
-  *(void **)(&slist_append) = dlsym(h, "curl_slist_append");
-  *(void **)(&slist_free)   = dlsym(h, "curl_slist_free_all");
-  *(void **)(&curl_getinfo) = dlsym(h, "curl_easy_getinfo");
-  *(void **)(&curl_getdate_fn) = dlsym(h, "curl_getdate");
-  *(void **)(&curl_send)    = dlsym(h, "curl_easy_send");
-  *(void **)(&curl_recv)    = dlsym(h, "curl_easy_recv");
+  *(void **)(&curl_init)    = NV_CURLSYM(h, "curl_easy_init");
+  *(void **)(&curl_setopt_f)  = NV_CURLSYM(h, "curl_easy_setopt");
+  *(void **)(&curl_perform) = NV_CURLSYM(h, "curl_easy_perform");
+  *(void **)(&curl_cleanup) = NV_CURLSYM(h, "curl_easy_cleanup");
+  *(void **)(&curl_global)  = NV_CURLSYM(h, "curl_global_init");
+  *(void **)(&slist_append) = NV_CURLSYM(h, "curl_slist_append");
+  *(void **)(&slist_free)   = NV_CURLSYM(h, "curl_slist_free_all");
+  *(void **)(&curl_getinfo) = NV_CURLSYM(h, "curl_easy_getinfo");
+  *(void **)(&curl_getdate_fn) = NV_CURLSYM(h, "curl_getdate");
+  *(void **)(&curl_send)    = NV_CURLSYM(h, "curl_easy_send");
+  *(void **)(&curl_recv)    = NV_CURLSYM(h, "curl_easy_recv");
   // O REUSO NUNCA LIGOU ATE AQUI (23/09/2026). pegarHandle e soltarHandle
   // existem desde 5eb8bd2, mas este dlsym nao: `curl_reset` ficava NULL, e o
   // ramo "libcurl sem reset: como antes" criava e destruia um handle por
@@ -1999,7 +2024,7 @@ static int abrirReal(void) {
   // REUSO LIGADO, mas so para transferencia limpa (soltarHandleR).
   // NUVIO_REDE_REUSO=0 desliga de vez, para comparar numa TV com problema.
   { const char *r = getenv("NUVIO_REDE_REUSO");
-    if (!(r && r[0] == '0')) *(void **)(&curl_reset) = dlsym(h, "curl_easy_reset"); }
+    if (!(r && r[0] == '0')) *(void **)(&curl_reset) = NV_CURLSYM(h, "curl_easy_reset"); }
   { const char *o = getenv("NUVIO_REDE_OCIOSO_MS");
     if (o && *o) ociosoMaxMs = strtoul(o, NULL, 10); }
   if (!curl_init || !curl_setopt_f || !curl_perform) {
@@ -2038,7 +2063,7 @@ static int abrirReal(void) {
     } CurlVersao;
     const CurlVersao *(*versao)(int);
     const CurlVersao *v;
-    *(void **)(&versao) = dlsym(h, "curl_version_info");
+    *(void **)(&versao) = NV_CURLSYM(h, "curl_version_info");
     v = versao ? versao(1 /* CURLVERSION_SECOND */) : NULL;
     if (v) printf("[rede] libcurl=%s tls_backend=%s async_dns=%s%s\n", v->version ? v->version : "?",
                   v->ssl_version ? v->ssl_version : "none",

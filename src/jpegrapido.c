@@ -270,7 +270,7 @@ SDL_Surface *jpeg_rapido_carregar(const char *path, int largMax, int *ow, int *o
 // API 8 e o cabecalho e o do proprio brew. Trocar um pelo outro da
 // "Wrong JPEG library version" na jpeg_CreateDecompress — que este modulo
 // pega e responde com NULL, sem derrubar nada.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(NV_IOS)
 #include <jpeglib.h>
 #else
 #include "vendor/jpeg62/jpeglib.h"
@@ -300,7 +300,7 @@ static int abrir(void) {
   pthread_mutex_lock(&trava);
   if (!lib.tentado) {
     static const char *NOMES[] = {
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(NV_IOS)
       "/opt/homebrew/lib/libjpeg.8.dylib", "libjpeg.8.dylib", "libjpeg.dylib",
 #elif defined(NV_ANDROID)
       "libjpeg.so",   // embarcada no APK (jniLibs); sem ela cai no IMG_Load

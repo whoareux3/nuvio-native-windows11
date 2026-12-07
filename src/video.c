@@ -744,6 +744,9 @@ void video_velocidade(int c) {
 int  video_velocidade_atual(void) { return g_mpv_vel; }
 void video_velocidade_recusada(void) { video_velocidade(VEL_NORMAL); }
 int  video_velocidade_bloqueada(void) { return 0; }
+#elif defined(NV_IOS)
+// iOS: AVPlayer -> textura GL, no mesmo contrato do ramo libmpv acima.
+#include "video_ios.inc"
 #else
 // No Mac nao existe barramento nem plano de video. Os cotos deixam o resto do
 // app compilar e rodar igual, so sem imagem em movimento. As capturas podem

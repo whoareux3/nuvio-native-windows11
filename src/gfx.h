@@ -520,8 +520,12 @@ void gfx_encerrar(void);
 // repetidos. Quem binda ou destroi textura POR FORA dele precisa avisar:
 // passe o nome destruido, ou 0 para "esqueca tudo" (apos um upload).
 void gfx_tex_esquecer(GLuint tex);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(NV_IOS)
 void gfx_restaurar_gl(void);
+#endif
+#ifdef NV_IOS
+// No iOS o framebuffer da janela e um FBO do SDL, nao o 0: main.c o le logo apos criar o contexto.
+void gfx_fb_janela_definir(unsigned fb);
 #endif
 
 // Desenha um retangulo. `foco` 0..1 controla especular/sombra; `parx/pary`
